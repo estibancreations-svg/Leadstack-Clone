@@ -10,6 +10,8 @@ export const TOOL_CATALOG: readonly ToolDefinition[] = [
   { name: "leadstack_list_deals", description: "List deals in the current workspace.", permission: "deals.read", risk: "read", category: "deals" },
   { name: "leadstack_create_task", description: "Create a CRM task in the current workspace.", permission: "tasks.write", risk: "write", category: "tasks" },
 
+  { name: "leadstack_draft_client_fulfillment", description: "Generate a transcript-based draft for internal review.", permission: "fulfillment.write", risk: "external", category: "fulfillment" },
+
   { name: "leadstack_list_calendar_events", description: "List workspace calendar events.", permission: "calendar.read", risk: "read", category: "calendar" },
   { name: "leadstack_create_appointment", description: "Create an appointment through an owned calendar provider.", permission: "calendar.write", risk: "external", category: "calendar" },
 

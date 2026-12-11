@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryAuditSink } from "../src/core/audit.js";
 import type { ActorContext } from "../src/core/types.js";
 import { Phase1Operations } from "../src/mcp/phase1.js";
@@ -26,7 +26,7 @@ class FakeCrm implements CrmPort {
     }];
   }
 
-  async getContact(): Promise<Contact | null> { return null; }
+  async getContact(_workspaceId: string, _contactId: string): Promise<Contact | null> { return null; }
 
   async createContact(
     workspaceId: string,
@@ -106,5 +106,91 @@ describe("Phase 1 MCP operations", () => {
 
     await expect(operations.searchContacts({})).rejects.toThrow(/not been delegated/i);
     expect(adapterResolved).toBe(false);
+  });
+});
+
+describe("Client fulfillment drafts", () => {
+  const transcript = "The client needs video coverage for a fundraising event in Tampa.";
+  const input = {
+    contactId: "contact-1",
+    scenario: "missed_appointment" as const,
+    transcript,
+  };
+  const recoveryDraft = {
+    brief: "Fundraising event coverage",
+    evidence: [transcript],
+    openQuestions: ["What is the confirmed event date?"],
+    previewAsset: {
+      headline: "A video plan for your fundraiser",
+      body: "Discuss the event program and planned fundraising highlights.",
+      callToAction: "Pick another time",
+    },
+    rescheduleEmail: { subject: "Another time to connect?", body: "Let's discuss your event." },
+    appointmentSetterBrief: "Confirm the event date and preferred call time.",
+    workflowSteps: ["Wait for an approved reschedule message."],
+  };
+
+  function setup(workspaceId: string, context = human, evidence = [transcript]) {
+    const crm = new FakeCrm();
+    const contactLookup = vi.spyOn(crm, "getContact").mockResolvedValue({
+      id: input.contactId,
+      workspaceId,
+      firstName: "Test",
+      lastName: "Contact",
+      status: "lead",
+      tags: [],
+    });
+    const generate = vi.fn(async () => ({ ...recoveryDraft, evidence }));
+    const audit = new MemoryAuditSink();
+    const operations = new Phase1Operations({
+      audit,
+      resolveContext: async () => context,
+      resolveCrm: async () => crm,
+      fulfillmentGenerator: { generate },
+    });
+    return { operations, contactLookup, generate, audit };
+  }
+
+  it("returns a scoped draft and supplies only the scenario and transcript to the model", async () => {
+    const { operations, contactLookup, generate } = setup(human.workspaceId);
+
+    await expect(operations.draftFulfillment(input)).resolves.toMatchObject({
+      contactId: input.contactId,
+      workspaceId: human.workspaceId,
+      scenario: input.scenario,
+      status: "draft",
+      draft: recoveryDraft,
+    });
+    expect(contactLookup).toHaveBeenCalledWith(human.workspaceId, input.contactId);
+    expect(generate).toHaveBeenCalledExactlyOnceWith({ scenario: input.scenario, transcript });
+  });
+
+  it("rejects a contact from another workspace before invoking the model", async () => {
+    const { operations, generate } = setup("another-workspace");
+    await expect(operations.draftFulfillment(input)).rejects.toThrow(/unavailable/);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("requires step-up authentication before transferring a transcript", async () => {
+    const { operations, contactLookup, generate } = setup(human.workspaceId, {
+      ...human,
+      assuranceLevel: "aal1",
+    });
+    await expect(operations.draftFulfillment(input)).rejects.toThrow(/AAL2/);
+    expect(contactLookup).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("rejects draft evidence absent from the source transcript", async () => {
+    const { operations } = setup(human.workspaceId, human, ["The client approved an ad budget."]);
+    await expect(operations.draftFulfillment(input)).rejects.toThrow(/unverified transcript excerpts/);
+  });
+
+  it("requires the onboarding package when the scenario is client onboarding", async () => {
+    const { operations } = setup(human.workspaceId);
+    await expect(operations.draftFulfillment({
+      ...input,
+      scenario: "client_onboarding",
+    })).rejects.toThrow(/required format/);
   });
 });

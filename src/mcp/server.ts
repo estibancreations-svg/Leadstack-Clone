@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import type { LeadstackMcpDependencies } from "./dependencies.js";
+import { fulfillmentInput } from "../services/fulfillment.js";
 import { Phase1Operations } from "./phase1.js";
 
 const contactStatus = z.enum(["lead", "qualified", "customer", "inactive"]);
@@ -147,6 +148,18 @@ export function createLeadstackMcpServer(
         }),
       ),
   );
+
+  if (deps.fulfillmentGenerator) {
+    server.registerTool(
+      "leadstack_draft_client_fulfillment",
+      {
+        description: "Send the supplied transcript to the configured model to draft client onboarding or missed-appointment follow-up. Returns an internal draft only.",
+        inputSchema: fulfillmentInput,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      },
+      async (input) => result(await operations.draftFulfillment(input)),
+    );
+  }
 
   return server;
 }
