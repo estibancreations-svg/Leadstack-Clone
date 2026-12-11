@@ -1,3 +1,6 @@
+import type { infer as Infer } from "zod/v4";
+import { authorize } from "../core/policy.js";
+import { fulfillmentInput, generateFulfillmentDraft } from "../services/fulfillment.js";
 import type { ActorContext } from "../core/types.js";
 import { LeadstackExecutionService } from "../services/leadstack.js";
 import { getTool } from "../tools/catalog.js";
@@ -94,6 +97,32 @@ export class Phase1Operations {
         ...(input.dueAt !== undefined ? { dueAt: input.dueAt } : {}),
       }),
     );
+  }
+
+  async draftFulfillment(input: Infer<typeof fulfillmentInput>) {
+    const { contactId, ...draftRequest } = fulfillmentInput.parse(input);
+    return this.run("leadstack_draft_client_fulfillment", async (crm, context) => {
+      const contactTool = getTool("leadstack_get_contact");
+      if (!contactTool || !authorize(context, contactTool).allowed) {
+        throw new Error("Contact read access is required to draft fulfillment.");
+      }
+
+      const contact = await crm.getContact(context.workspaceId, contactId);
+      if (!contact || contact.workspaceId !== context.workspaceId) {
+        throw new Error("Contact is unavailable in this workspace.");
+      }
+
+      const generator = this.deps.fulfillmentGenerator;
+      if (!generator) throw new Error("The fulfillment draft provider is unavailable.");
+
+      return {
+        status: "draft" as const,
+        workspaceId: context.workspaceId,
+        contactId: contact.id,
+        scenario: draftRequest.scenario,
+        draft: await generateFulfillmentDraft(generator, draftRequest),
+      };
+    });
   }
 
   private async run<T>(

@@ -2,6 +2,8 @@ import type { AuditSink } from "../core/audit.js";
 import type { ActorContext } from "../core/types.js";
 import type { CrmPort } from "../ports/crm.js";
 
+import type { FulfillmentGenerator } from "../services/fulfillment.js";
+
 export interface LeadstackMcpDependencies {
   /**
    * Resolve the authenticated actor for the current MCP call/connection.
@@ -15,4 +17,5 @@ export interface LeadstackMcpDependencies {
   resolveCrm(context: ActorContext): Promise<CrmPort>;
 
   audit: AuditSink;
+  fulfillmentGenerator?: FulfillmentGenerator;
 }

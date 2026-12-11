@@ -16,7 +16,7 @@ export type Permission =
   | "products.read" | "products.write"
   | "billing.read" | "billing.write"
   | "forms.read" | "forms.write"
-  | "audit.read";
+  | "audit.read" | "fulfillment.write";
 
 export type RiskLevel = "read" | "write" | "external" | "destructive";
 

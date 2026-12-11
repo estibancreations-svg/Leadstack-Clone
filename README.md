@@ -68,3 +68,31 @@ See:
 - `docs/FEATURE_MATRIX.md`
 - `docs/SECURITY_BOUNDARY.md`
 - `docs/IMPLEMENTATION_PLAN.md`
+
+## Client fulfillment drafts
+
+Leadstack can turn a sales-call transcript into a client onboarding package
+or use call notes to draft a missed-appointment recovery package. Both flows
+start from a contact in the authenticated workspace.
+
+Configure the MCP host with its existing CRM and audit dependencies, then
+supply a draft generator to enable `leadstack_draft_client_fulfillment`:
+
+```ts
+const server = createLeadstackMcpServer({
+  ...existingDependencies,
+  fulfillmentGenerator: createOpenAIFulfillmentGenerator({ apiKey, model }),
+});
+```
+
+Use a server-side API key and a Responses API model that supports Structured
+Outputs. The tool takes `contactId`, `scenario` (`client_onboarding` or
+`missed_appointment`), and `transcript`. The host must resolve an AAL2 session
+and a write-capable workspace role. Agent callers also need explicit
+`fulfillment.write` and `contacts.read` delegations.
+
+The generator receives the supplied transcript and scenario. The caller
+should supply a transcript approved for processing by the configured provider.
+Leadstack verifies the returned evidence excerpts against the transcript.
+The returned package is a draft for review. This tool does not save the draft
+package to the CRM, send messages, publish pages, book meetings, or launch ads.
